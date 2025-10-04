@@ -1,4 +1,3 @@
-# urls.py – yaxshilangan tartibda
 from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
@@ -9,12 +8,12 @@ from drf_yasg import openapi
 
 schema_view = get_schema_view(
     openapi.Info(
-        title="💈Barbershop API",
+        title="Barbershop API",
         default_version='v1',
-        description="Barbershop uchun mobil ilovaga backend API. Foydalanuvchi faqat telefon raqami bilan ro‘yxatdan o‘tadi.",
+        description="Barbershop tizimi uchun API hujjatlari",
         terms_of_service="https://www.google.com/policies/terms/",
-        contact=openapi.Contact(email="fayozxontolibov@gmail.com"),
-        license=openapi.License(name="MIT License"),
+        contact=openapi.Contact(email="youremail@example.com"),
+        license=openapi.License(name="BSD License"),
     ),
     public=True,
     permission_classes=[permissions.AllowAny],

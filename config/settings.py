@@ -1,19 +1,23 @@
 from pathlib import Path
-import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# 🔐 SECURITY WARNING: keep the secret key used in production secret!
+
+# Quick-start development settings - unsuitable for production
+# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+
+# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-*18yg=1n6!%-jepl6oj-y=$dbk^jy_j#o*oxipx&bl^g((=(iy'
 
-# 🐞 DEBUG MODE (✅ ON for development, ❌ OFF in production)
+# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-# 🌍 Allow all hosts during local development
 ALLOWED_HOSTS = ['*']
 
-# 🧩 Installed apps
+
+# Application definition
+
 INSTALLED_APPS = [
     'app',
     'django.contrib.admin',
@@ -22,25 +26,14 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-
-    # 3rd party
     'jazzmin',
     'rest_framework',
-    'rest_framework.authtoken',
     'corsheaders',
     'drf_yasg',
 ]
 
-# 🔐 REST framework config
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework.authentication.TokenAuthentication',
-    ),
-}
-
-# 🧱 Middleware
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',  # 🟢 Must be before CommonMiddleware
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -50,23 +43,20 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# 🌐 CORS settings (clean version)
-CORS_ALLOW_ALL_ORIGINS = True  # ✅ For development only
-# ❌ You can remove this if using allow all:
-# CORS_ALLOWED_ORIGINS = [
-#     "http://192.168.1.31:5173",
-#     "http://localhost:5173",
-#     "http://127.0.0.1:5173",
-# ]
+CORS_ALLOW_ALL_ORIGINS = True
 
-# 🔧 URL configuration
+CORS_ALLOWED_ORIGINS = [
+    "http://192.168.1.31:5173",
+]
+
 ROOT_URLCONF = 'config.urls'
 
-# 🧠 Templates
+import os
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],  # Add paths to your template dirs here if needed
+        'DIRS': [],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -78,10 +68,12 @@ TEMPLATES = [
     },
 ]
 
-# 🧠 WSGI
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# 🗄️ Database (SQLite for dev)
+
+# Database
+# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -89,7 +81,10 @@ DATABASES = {
     }
 }
 
-# 🔐 Password validators
+
+# Password validation
+# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -105,17 +100,29 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# 🌍 Localization
+
+# Internationalization
+# https://docs.djangoproject.com/en/5.2/topics/i18n/
+
 LANGUAGE_CODE = 'en-us'
-TIME_ZONE = 'Asia/Samarkand'
+
+TIME_ZONE = 'Asia/Tashkent'
+
 USE_I18N = True
+
 USE_TZ = True
 
-# 📁 Static & media files
+
+# Static files (CSS, JavaScript, Images)
+# https://docs.djangoproject.com/en/5.2/howto/static-files/
+
 STATIC_URL = 'static/'
+
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media/'
 
-# 🔑 Primary key field type
+# Default primary key field type
+# https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

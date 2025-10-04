@@ -1,66 +1,56 @@
-from django.utils import timezone
-from rest_framework import status
-from .models import Barber, Haircut, AvailableTime, SMSCode, Booking
 from django.urls import reverse
 from rest_framework.test import APITestCase
-
-
-class BookingTests(APITestCase):
-    def setUp(self):
-        # Barber va slot yaratamiz
-        self.barber = Barber.objects.create(name="Ali", contact="+998901234567")
-        self.slot = AvailableTime.objects.create(
-            barber=self.barber,
-            date="2025-06-21",
-            time="14:00"
-        )
-        # Telefon raqamini oldindan SMS orqali tasdiqlangan qilib belgilaymiz
-        SMSCode.objects.create(
-            phone="+998901234567",
-            code="000000",
-            is_verified=True
-        )
-
-    def test_double_booking_prevention(self):
-        data = {
-            "first_name": "Fayoz",
-            "last_name": "Tolibov",
-            "phone": "+998901234567",
-            "barber": self.barber.id,
-            "haircut": None,
-            "available_time": self.slot.id
-        }
-        url = reverse('booking-list')
-        # Birinchi band qilish
-        response1 = self.client.post(url, data, format='json')
-        self.assertEqual(response1.status_code, 201)
-        # Ikkinchi urinishda xato qaytishi kerak
-        response2 = self.client.post(url, data, format='json')
-        self.assertEqual(response2.status_code, 400)
-        self.assertIn('Bu vaqt allaqachon band qilingan.', str(response2.data))
-
+from rest_framework import status
+from .models import Barber, Haircut, AvailableTime, SMSCode, Booking
+from django.core.files.uploadedfile import SimpleUploadedFile
+from datetime import date, timedelta
 
 class BookingAPITestCase(APITestCase):
+
     def setUp(self):
-        self.barber = Barber.objects.create(name="Test Barber")
-        self.available_time = AvailableTime.objects.create(
-            barber=self.barber,
-            date=timezone.now().date(),
-            time=timezone.now().time()
+        # Create a simple image file for testing
+        test_image = SimpleUploadedFile(
+            "test_barber.jpg",
+            b"file_content",
+            content_type="image/jpeg"
         )
-        self.haircut = Haircut.objects.create(name="Test Haircut", price=100000)
-        self.phone_number = "+998901234567"
+
+        # Create barber with all required fields
+        self.barber = Barber.objects.create(
+            name="Test Barber",
+            image=test_image,
+            contact="+998901234567",
+            location_lat=41.311081,
+            location_lng=69.240562,
+            is_active=True
+        )
+
+        # Create haircut
+        self.haircut = Haircut.objects.create(
+            name="Test Haircut",
+            price=100,
+            image_url="https://example.com/haircut.jpg"
+        )
+
+        # Create available time (future date)
+        self.available_time = AvailableTime.objects.create(
+            date=date.today() + timedelta(days=7),
+            time="12:00"
+        )
+
+        # Add available time to barber
+        self.barber.available_times.add(self.available_time)
 
     def test_request_sms_code(self):
-        url = reverse('request-sms-code')
-        data = {'phone': self.phone_number}
+        url = reverse('request_sms_code')
+        data = {'phone': '+998901234567'}
         response = self.client.post(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(SMSCode.objects.filter(phone=self.phone_number).exists())
+        self.assertTrue(SMSCode.objects.filter(phone='+998901234567').exists())
 
     def test_verify_sms_code(self):
-        sms = SMSCode.objects.create(phone=self.phone_number, code='1234')
-        url = reverse('verify-sms-code')
+        sms = SMSCode.objects.create(phone='+998901234567', code='1234')
+        url = reverse('verify_sms_code')
         data = {'phone': sms.phone, 'code': sms.code}
         response = self.client.post(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -68,9 +58,8 @@ class BookingAPITestCase(APITestCase):
         self.assertTrue(sms.is_verified)
 
     def test_create_booking(self):
-        # Telefon avval tasdiqlangan
-        sms = SMSCode.objects.create(phone=self.phone_number, code='1234', is_verified=True)
-        url = reverse('booking-list')
+        sms = SMSCode.objects.create(phone='+998901234567', code='1234', is_verified=True)
+        url = reverse('create_booking')
         data = {
             'barber': self.barber.id,
             'haircut': self.haircut.id,
@@ -86,39 +75,38 @@ class BookingAPITestCase(APITestCase):
         self.assertEqual(booking.available_time, self.available_time)
 
     def test_barber_list(self):
-        url = reverse('barber-list')
+        url = reverse('barber_list')
         response = self.client.get(url, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(response.data), 1)
 
     def test_haircut_list(self):
-        url = reverse('haircut-list')
+        url = reverse('haircut_list')
         response = self.client.get(url, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(response.data), 1)
 
     def test_create_booking_with_unverified_phone(self):
-        url = reverse('booking-list')
+        url = reverse('create_booking')
         data = {
             'barber': self.barber.id,
             'haircut': self.haircut.id,
             'available_time': self.available_time.id,
-            'phone': self.phone_number  # bu raqam hali tasdiqlanmagan
+            'phone': '+998901234567'
         }
         response = self.client.post(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('Telefon raqam SMS orqali tasdiqlanmagan.', str(response.data))
 
     def test_create_booking_with_taken_time(self):
-        # Telefon tasdiqlangan holatda, allaqachon band bo‘lgan vaqt uchun sinov
-        sms = SMSCode.objects.create(phone=self.phone_number, code='1234', is_verified=True)
+        sms = SMSCode.objects.create(phone='+998901234567', code='1234', is_verified=True)
         Booking.objects.create(
             barber=self.barber,
             haircut=self.haircut,
             available_time=self.available_time,
             phone=sms.phone
         )
-        url = reverse('booking-list')
+        url = reverse('create_booking')
         data = {
             'barber': self.barber.id,
             'haircut': self.haircut.id,

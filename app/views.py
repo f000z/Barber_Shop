@@ -1,33 +1,21 @@
-from django.db import transaction
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.decorators import api_view, permission_classes, action, throttle_classes
 from rest_framework.response import Response
+from rest_framework.permissions import IsAdminUser, AllowAny
 from rest_framework.throttling import AnonRateThrottle
-from rest_framework import viewsets, status
-from rest_framework.permissions import IsAdminUser, AllowAny, IsAuthenticated
-from rest_framework.exceptions import ValidationError
-from rest_framework.authtoken.models import Token
-from django.contrib.auth.models import User
+from rest_framework import viewsets
+from drf_yasg.utils import swagger_auto_schema
+from drf_yasg import openapi
 from .models import Barber, Haircut, Booking, AvailableTime, SMSCode
-from .permissions import IsOwnerOrAdmin
-from .serializers import (
-    BarberSerializer, HaircutSerializer, BookingSerializer,
-    AvailableTimeSerializer, SMSCodeSerializer
-)
-from re import sub
+from .serializers import BarberSerializer, HaircutSerializer, BookingSerializer, AvailableTimeSerializer, SMSCodeSerializer
+
 
 class SMSCodeThrottle(AnonRateThrottle):
     rate = '3/minute'
 
 
-# AvailableTime View
 class AvailableTimeViewSet(viewsets.ModelViewSet):
+    queryset = AvailableTime.objects.all()
     serializer_class = AvailableTimeSerializer
-
-    def get_queryset(self):
-        barber_id = self.request.query_params.get('barber')
-        if barber_id:
-            return AvailableTime.objects.filter(barber_id=barber_id, bookings__isnull=True)
-        return AvailableTime.objects.filter(bookings__isnull=True)
 
     def get_permissions(self):
         if self.action == 'list':
@@ -35,91 +23,111 @@ class AvailableTimeViewSet(viewsets.ModelViewSet):
         return [IsAdminUser()]
 
 
-# Booking View
-class BookingViewSet(viewsets.ModelViewSet):
-    queryset = Booking.objects.all()
-    serializer_class = BookingSerializer
-
-    def get_permissions(self):
-        if self.action == 'create':
-            return [AllowAny()]
-        if self.action in ['update', 'partial_update', 'destroy']:
-            return [IsAuthenticated()]
-        if self.action == 'retrieve':
-            return [IsAuthenticated(), IsOwnerOrAdmin()]
-        if self.action == 'list':
-            return [IsAdminUser()]
-        return [IsAuthenticated()]
-
-    def perform_create(self, serializer):
-        with transaction.atomic():
-            atime = serializer.validated_data['available_time']
-            phone = serializer.validated_data['phone']
-
-            if Booking.objects.filter(available_time=atime).exists():
-                raise ValidationError("Bu vaqt allaqachon band qilingan.")
-
-            sms = SMSCode.objects.filter(phone=phone, is_verified=True).order_by('-created_at').first()
-            if not sms:
-                raise ValidationError("SMS kodi tasdiqlanmagan. Avval SMS kodni tasdiqlang.")
-
-            serializer.save(user=self.request.user)
-
-    def perform_update(self, serializer):
-        with transaction.atomic():
-            atime = serializer.validated_data['available_time']
-            existing_booking = Booking.objects.filter(available_time=atime).exclude(id=serializer.instance.id).first()
-
-            if existing_booking:
-                raise ValidationError("Bu vaqt allaqachon band qilingan.")
-
-            serializer.save()
-
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        if not serializer.is_valid():
-            print("❌ XATOLAR:", serializer.errors)
-            return Response(serializer.errors, status=400)
-
-        print("✅ VALIDATED DATA:", serializer.validated_data)
-        self.perform_create(serializer)
-        return Response(serializer.data, status=201)
-
-
-# --- Boshqa viewlar ---
-
+@swagger_auto_schema(
+    method='get',
+    operation_description="Faol barberlar ro‘yxatini qaytaradi.",
+    responses={200: BarberSerializer(many=True)},
+    tags=['Barber']
+)
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def barber_list(request):
     barbers = Barber.objects.filter(is_active=True)
-    return Response(BarberSerializer(barbers, many=True).data)
+    serializer = BarberSerializer(barbers, many=True)
+    return Response(serializer.data)
 
 
+@swagger_auto_schema(
+    method='get',
+    operation_description="Hamma turdagi soch turmaklari ro‘yxati.",
+    responses={200: HaircutSerializer(many=True)},
+    tags=['Haircut']
+)
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def haircut_list(request):
-    return Response(HaircutSerializer(Haircut.objects.all(), many=True).data)
+    haircuts = Haircut.objects.all()
+    serializer = HaircutSerializer(haircuts, many=True)
+    return Response(serializer.data)
 
 
+@swagger_auto_schema(
+    method='post',
+    request_body=BookingSerializer,
+    operation_description="Yangi booking yaratadi. Telefon raqam SMS orqali tasdiqlangan bo‘lishi shart.",
+    responses={201: BookingSerializer, 400: 'Xatolik'},
+    tags=['Booking']
+)
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def create_booking(request):
+    serializer = BookingSerializer(data=request.data)
+    if serializer.is_valid():
+        booking = serializer.save()
+        return Response(serializer.data, status=201)
+    return Response(serializer.errors, status=400)
+
+
+@swagger_auto_schema(
+    method='get',
+    operation_description="Barcha booking lar ro‘yxatini ko‘rsatadi. Faqat adminlarga.",
+    responses={200: BookingSerializer(many=True)},
+    tags=['Booking']
+)
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def booking_list(request):
+    bookings = Booking.objects.all()
+    serializer = BookingSerializer(bookings, many=True)
+    return Response(serializer.data)
+
+
+def send_sms_mock(phone, code):
+    print(f"📲 Mock SMS: {phone} ga kod yuborildi: {code}")
+
+
+@swagger_auto_schema(
+    method='post',
+    request_body=openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        required=['phone'],
+        properties={'phone': openapi.Schema(type=openapi.TYPE_STRING)}
+    ),
+    operation_description="SMS code so‘rash uchun telefon raqam yuboriladi.",
+    responses={201: SMSCodeSerializer, 400: 'Xatolik'},
+    tags=['SMS']
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([SMSCodeThrottle])
 def request_sms_code(request):
     phone = request.data.get('phone')
     if not phone:
-        return Response({'error': 'Telefon kiriting'}, status=400)
-
-    phone = sub(r'[\s-]', '', phone)
+        return Response({'error': 'Telefon raqamini yuboring'}, status=400)
 
     code = SMSCode.generate_code()
-    sms = SMSCode.objects.create(phone=phone, code=code)
+    sms_obj = SMSCode.objects.create(phone=phone, code=code)
 
-    print(f"SMS code -> {phone}: {code}")
+    send_sms_mock(phone, code)
 
-    return Response(SMSCodeSerializer(sms).data, status=201)
+    serializer = SMSCodeSerializer(sms_obj)
+    return Response(serializer.data, status=201)
 
-import re
 
+@swagger_auto_schema(
+    method='post',
+    request_body=openapi.Schema(
+        type=openapi.TYPE_OBJECT,
+        required=['phone', 'code'],
+        properties={
+            'phone': openapi.Schema(type=openapi.TYPE_STRING),
+            'code': openapi.Schema(type=openapi.TYPE_STRING)
+        }
+    ),
+    operation_description="SMS code ni tasdiqlash.",
+    responses={200: 'Kod tasdiqlandi', 400: 'Xatolik'},
+    tags=['SMS']
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([SMSCodeThrottle])
@@ -128,25 +136,54 @@ def verify_sms_code(request):
     code = request.data.get('code')
 
     if not phone or not code:
-        return Response({'error': 'Telefon va kod kiriting'}, status=400)
-
-    phone = re.sub(r'[\s-]', '', phone)  # <<<<< qo‘shildi
+        return Response({'error': 'Telefon raqam va kodni yuboring'}, status=400)
 
     try:
-        sms = SMSCode.objects.filter(
-            phone=phone, code=code, is_verified=False
-        ).latest('created_at')
+        sms_obj = SMSCode.objects.filter(phone=phone, code=code, is_verified=False).latest('created_at')
     except SMSCode.DoesNotExist:
-        return Response({'error': 'Kod noto‘g‘ri'}, status=400)
+        return Response({'error': 'Kod noto‘g‘ri yoki topilmadi'}, status=400)
 
-    if sms.is_expired():
-        return Response({'error': 'Kod muddati o‘tgan'}, status=400)
+    if sms_obj.is_expired():
+        return Response({'error': 'Kod muddati tugagan'}, status=400)
 
-    sms.is_verified = True
-    sms.save()
+    sms_obj.is_verified = True
+    sms_obj.save()
 
-    user, _ = User.objects.get_or_create(username=phone)
-    token, _ = Token.objects.get_or_create(user=user)
+    return Response({'message': 'Kod tasdiqlandi'}, status=200)
 
-    return Response({'verified': True, 'token': token.key}, status=200)
 
+class BookingViewSet(viewsets.ModelViewSet):
+    queryset = Booking.objects.all()
+    serializer_class = BookingSerializer
+
+    def get_permissions(self):
+        if self.action in ['create', 'reschedule']:
+            return [AllowAny()]
+        if self.action in ['destroy', 'update', 'partial_update']:
+            return [IsAdminUser()]
+        return [IsAdminUser()]
+
+    @swagger_auto_schema(
+        operation_description="Booking ni qayta rejalashtirish (reschedule).",
+        request_body=BookingSerializer,
+        responses={200: BookingSerializer, 400: 'Xatolik'},
+        tags=['Booking']
+    )
+    @action(detail=True, methods=['patch'], permission_classes=[AllowAny])
+    def reschedule(self, request, pk=None):
+        booking = self.get_object()
+        serializer = BookingSerializer(booking, data=request.data, partial=True)
+        if serializer.is_valid():
+            new_available_time = serializer.validated_data.get('available_time')
+
+            if new_available_time:
+                barber = booking.barber
+                if not barber.available_times.filter(id=new_available_time.id).exists():
+                    return Response({'error': 'Yangi vaqt tanlangan barber uchun mavjud emas.'}, status=400)
+
+                if Booking.objects.filter(available_time=new_available_time).exists():
+                    return Response({'error': 'Yangi vaqt allaqachon band qilingan.'}, status=400)
+
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)

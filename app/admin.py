@@ -1,46 +1,38 @@
 from django.contrib import admin
-from .models import Booking, Barber, Haircut, SocialLink, AvailableTime, SMSCode
-from django.utils.safestring import mark_safe
+from django import forms
+from .models import Booking, Barber, Haircut, SocialLink, AvailableTime, phone_regex, SMSCode
+import re
 
+def format_phone(phone):
+    match = re.match(r'^\+998(\d{2})(\d{3})(\d{2})(\d{2})$', phone)
+    if match:
+        return f'+998 {match.group(1)} {match.group(2)} {match.group(3)} {match.group(4)}'
+    return phone
 
-@admin.register(Booking)
+class BookingAdminForm(forms.ModelForm):
+    class Meta:
+        model = Booking
+        fields = '__all__'
+
+    def clean_phone(self):
+        phone = self.cleaned_data['phone']
+        phone_regex(phone)
+        return format_phone(phone)
+
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ('first_name', 'last_name', 'phone', 'barber', 'haircut', 'available_time', 'created_at', 'user', 'created_at')
-    list_filter = ('barber', 'available_time__date')
-    search_fields = ('phone', 'first_name', 'last_name')
-    actions = ['mark_as_deleted']
-
-    def mark_as_deleted(self, request, queryset):
-        queryset.delete()
-        self.message_user(request, "Tanlangan bandlovlar o'chirildi.")
-    mark_as_deleted.short_description = "Tanlangan bandlovlarni o'chirish"
+    form = BookingAdminForm
+    list_display = ('phone', 'barber', 'haircut', 'available_time', 'created_at')
+    search_fields = ('phone', )
+    list_filter = ('barber', 'available_time')
 
 @admin.register(Haircut)
 class HaircutAdmin(admin.ModelAdmin):
     list_display = ('name', 'price', 'discount_price', 'duration')
     search_fields = ('name',)
 
-
 @admin.register(Barber)
 class BarberAdmin(admin.ModelAdmin):
-    list_display = ('name', 'contact', 'is_active', 'available_times_with_status')
-    search_fields = ('name', 'contact')
-
-    def available_times_with_status(self, obj):
-        slots = obj.available_times.all()
-        if not slots.exists():
-            return "Yo'q"
-
-        rows = ""
-        for slot in slots:
-            status = "🟢 <span style='color:green'>Bo'sh</span>" if not slot.is_booked() \
-                     else "🔴 <span style='color:red'>Band</span>"
-            rows += f"<div>{slot.date} {slot.time} — {status}</div>"
-
-        return mark_safe(rows)
-
-    available_times_with_status.short_description = "Slotlar (band/bo'sh)"
-
+    filter_horizontal = ('available_times',)
 
 @admin.register(SocialLink)
 class SocialLinkAdmin(admin.ModelAdmin):
@@ -48,19 +40,9 @@ class SocialLinkAdmin(admin.ModelAdmin):
 
 @admin.register(AvailableTime)
 class AvailableTimeAdmin(admin.ModelAdmin):
-    list_display = ('date', 'time', 'is_booked_display')
-
-    def is_booked_display(self, obj):
-        return obj.is_booked()
-
-    is_booked_display.boolean = True
-    is_booked_display.short_description = "Band qilinganmi"
-
+    list_display = ('date', 'time')
 
 @admin.register(SMSCode)
 class SMSCodeAdmin(admin.ModelAdmin):
     list_display = ('phone', 'code', 'is_verified', 'created_at')
-    list_filter = ('is_verified',)
-    search_fields = ('phone',)
-
-
+    search_fields = ('phone', )
